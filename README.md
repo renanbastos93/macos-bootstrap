@@ -1,154 +1,159 @@
 # macos-bootstrap
 
-Provisiona um MacBook novo em um comando: Homebrew + todos os apps/CLIs, git + SSH/GitHub, zsh, preferências do macOS, Docker, Tailscale (VPN), Claude Code e o `.env`.
+**English** | [Português (Brasil)](README.pt-BR.md)
+
+Set up a new MacBook with one command: Homebrew plus all your apps and CLIs, git + SSH/GitHub, zsh, macOS preferences, Docker, Tailscale (VPN), Claude Code, and your `.env`.
 
 ## TL;DR
 
 ```bash
-# 1. clone este repo (ou copie a pasta) no Mac novo
+# 1. clone this repo (or copy the folder) on the new Mac
 git clone https://github.com/renanbastos93/macos-bootstrap.git && cd macos-bootstrap
 
-# 2a. modo interativo (menu para escolher etapas)
+# 2a. interactive mode (menu to pick the steps)
 ./bootstrap.sh
 
-# 2b. ou modo automático (instala tudo, sem perguntas)
+# 2b. or automatic mode (installs everything, no questions)
 ./bootstrap.sh --auto
 
-# 3. abra um terminal novo no final (carrega o ~/.zshrc atualizado)
+# 3. open a new terminal when it's done (loads the updated ~/.zshrc)
 ```
 
-> O script é **idempotente** — pode rodar de novo quantas vezes quiser. Itens já instalados são pulados.
+> The script is **idempotent**: run it as many times as you like. Anything already installed is skipped.
 
-## Como usar (passo a passo)
+## How to use (step by step)
 
-1. Copie/clone os arquivos do repo para uma pasta no Mac novo.
-2. No terminal:
+1. Clone or copy the repo files to a folder on the new Mac.
+2. In the terminal:
 
    ```bash
-   cd pasta-do-setup
+   cd macos-bootstrap
    chmod +x bootstrap.sh
    ./bootstrap.sh
    ```
 
-3. Abra um terminal novo no final para carregar o `~/.zshrc` atualizado.
+3. Open a new terminal at the end to load the updated `~/.zshrc`.
 
-Ao rodar de forma interativa, abre um **menu** (via [`gum`](https://github.com/charmbracelet/gum)) onde você marca/desmarca cada etapa com a barra de espaço e confirma com Enter.
+When run interactively, it opens a **menu** (powered by [`gum`](https://github.com/charmbracelet/gum)) where you toggle each step with the space bar and confirm with Enter.
 
-## Instalar tudo automaticamente (sem menu, sem perguntas)
+## Install everything automatically (no menu, no questions)
 
-A flag `--auto` pula o menu e instala **todas** as etapas (exceto `DO_MACOS`, que é opt-in) sem nenhuma pergunta:
+The `--auto` flag skips the menu and runs **every** step (except `DO_MACOS`, which is opt-in) without asking anything:
 
 ```bash
 ./bootstrap.sh --auto
 ```
 
-Em modo automático o script: instala o Homebrew, aplica o Brewfile inteiro, configura git/SSH/assinatura, zsh e Claude Code, e sobe o Docker — tudo sozinho. Ele **não** pede nome do git (reaproveita o já configurado), **pula** o `.env` (a menos que você passe `ENV_SOURCE`) e **não** faz login no GitHub/Tailscale (esses exigem você no navegador).
+In automatic mode the script installs Homebrew, applies the whole Brewfile, sets up git/SSH/commit signing, zsh and Claude Code, and starts Docker, all on its own. It does **not** ask for your git name or email (it reuses your current `git config`), it **skips** the `.env` step (unless you pass `ENV_SOURCE`), and it does **not** sign you in to GitHub or Tailscale (those need you in the browser).
 
-> Para incluir as preferências do macOS no modo automático: `DO_MACOS=true ./bootstrap.sh --auto`
-> (vai pedir a senha de admin, que é inevitável).
+> To include the macOS preferences in automatic mode: `DO_MACOS=true ./bootstrap.sh --auto`
+> (it will ask for your admin password; there's no way around that).
 
-`NONINTERACTIVE=1` tem o mesmo efeito de `--auto` e aceita os toggles `DO_*` para ligar/desligar etapas:
-
-```bash
-NONINTERACTIVE=1 GIT_NAME="Seu Nome" GIT_EMAIL="voce@exemplo.com" ENV_SOURCE="skip" ./bootstrap.sh
-```
-
-> **Atenção:** Docker e Tailscale instalam binários em `/usr/local/bin`, o que pede **senha de admin** — então mesmo no `--auto` o terminal pode parar uma vez pedindo a senha. Isso é do macOS, não dá pra evitar de forma desatendida.
-
-## O que o script faz
-
-| Etapa | O que acontece |
-|-------|----------------|
-| Pré-checagem | Detecta Apple Silicon/Intel e instala o Xcode Command Line Tools se faltar |
-| Homebrew | Instala se não existir, ajusta o PATH e instala o `gum` (pro menu) |
-| Brewfile | `brew bundle` com todos os apps, CLIs e extensões do VS Code |
-| VS Code | Cria o atalho `code <path>` (symlink em `$(brew --prefix)/bin`, funciona em bash e zsh) e instala as extensões listadas no `Brewfile` (à prova de falha) |
-| Git + SSH | Nome/email, gitignore global, aliases, chave `ed25519`, login no GitHub (`gh`, instalado aqui se o Brewfile não o trouxe), sobe a chave e ativa **assinatura SSH de commits** |
-| Oh My Zsh | Instala o Oh My Zsh em `~/.oh-my-zsh` (instalador oficial, não interativo; não troca o shell nem sobrescreve o `~/.zshrc`) |
-| zsh | Garante que o `~/.zshrc` carrega o Oh My Zsh e adiciona PATH (Go, pnpm, code), init de `zoxide`/`fzf` e aliases ao `~/.zshrc` |
-| Claude Code | Copia/mescla `claude-code/settings.json` em `~/.claude/` (hooks de notificação) |
-| Docker | Inicia o Docker Desktop e espera o daemon |
-| Tailscale | Abre a app e roda `tailscale up` (login no navegador) |
-| macOS | Aplica preferências do sistema (`macos.sh`) — **desligado por padrão** |
-| .env | Copia de um caminho/repo privado para o destino do projeto |
-| Verificação | Mostra uma tabela com a versão de cada ferramenta |
-
-## Atalho `code <path>` no terminal
-
-O setup **sempre** garante o comando `code` no terminal (bash e zsh), para você abrir qualquer pasta/arquivo direto:
+`NONINTERACTIVE=1` works the same as `--auto` and honors the `DO_*` toggles to turn steps on or off:
 
 ```bash
-code .                 # abre a pasta atual no VS Code
-code ~/git/meu-projeto # abre um projeto
-code arquivo.go        # abre um arquivo
+NONINTERACTIVE=1 GIT_NAME="Your Name" GIT_EMAIL="you@example.com" ENV_SOURCE="skip" ./bootstrap.sh
 ```
 
-Como funciona: o passo do VS Code cria um symlink do binário embutido do app
-(`/Applications/Visual Studio Code.app/.../bin/code`) em `$(brew --prefix)/bin/code`,
-que já está no `PATH`. Por isso o atalho funciona em qualquer shell, sem depender do
-PATH do `~/.zshrc` nem de abrir o VS Code e rodar *"Shell Command: Install 'code' command in PATH"*.
+> **Heads-up:** Docker and Tailscale install binaries into `/usr/local/bin`, which requires your **admin password**. So even with `--auto` the terminal may stop once to ask for it. That's macOS behavior and can't be avoided in an unattended run.
 
-> Se o VS Code ainda não estiver instalado na hora desse passo, o script avisa para abrir o app
-> uma vez e rodar de novo (lembre que ele é idempotente).
+## What the script does
 
-## Arquivos do repo
+| Step | What happens |
+|------|--------------|
+| Pre-check | Detects Apple Silicon vs. Intel and installs the Xcode Command Line Tools if missing |
+| Homebrew | Installs it if missing, fixes the PATH, and installs `gum` (for the menu) |
+| Brewfile | `brew bundle` with all the apps, CLIs, and VS Code extensions |
+| VS Code | Creates the `code <path>` shortcut (symlink in `$(brew --prefix)/bin`, works in bash and zsh) and installs the extensions listed in the `Brewfile` (failure-tolerant) |
+| Git + SSH | Name/email (asked interactively, prefilled from your current `git config`, email validated), global gitignore, aliases, `ed25519` key, GitHub login (`gh`, installed here if the Brewfile didn't bring it), uploads the key, and enables **SSH commit signing** |
+| Oh My Zsh | Installs Oh My Zsh into `~/.oh-my-zsh` (official installer, non-interactive; doesn't change your shell or overwrite `~/.zshrc`) |
+| zsh | Makes sure `~/.zshrc` loads Oh My Zsh and appends PATH entries (Go, pnpm, code), `zoxide`/`fzf` init, and aliases |
+| Claude Code | Copies/merges `claude-code/settings.json` into `~/.claude/` (notification hooks) |
+| Docker | Starts Docker Desktop and waits for the daemon |
+| Tailscale | Opens the app and runs `tailscale up` (browser login) |
+| macOS | Applies system preferences (`macos.sh`), **off by default** |
+| .env | Copies it from a path or private repo to your project's destination |
+| Verification | Prints a table with each tool's version |
+
+## The `code <path>` shortcut
+
+The setup **always** makes sure the `code` command works in the terminal (bash and zsh), so you can open any folder or file directly:
+
+```bash
+code .                  # open the current folder in VS Code
+code ~/git/my-project   # open a project
+code file.go            # open a file
+```
+
+How it works: the VS Code step symlinks the app's bundled binary
+(`/Applications/Visual Studio Code.app/.../bin/code`) into `$(brew --prefix)/bin/code`,
+which is already on your `PATH`. That's why the shortcut works in any shell, without relying on
+the `~/.zshrc` PATH or on opening VS Code and running *"Shell Command: Install 'code' command in PATH"*.
+
+> If VS Code isn't installed yet when this step runs, the script tells you to open the app
+> once and run it again (remember, it's idempotent).
+
+## Repo layout
 
 ```
-bootstrap.sh           # Instalador interativo (menu gum) + modo sem perguntas
-Brewfile               # CLIs, apps (casks) e extensões do VS Code — fonte única
-macos.sh               # Preferências do macOS (defaults write) — curado
-gitignore_global       # .gitignore global (vai pra ~/.gitignore_global)
+bootstrap.sh           # Interactive installer (gum menu) + no-questions mode
+Brewfile               # CLIs, apps (casks), and VS Code extensions — single source of truth
+macos.sh               # macOS preferences (defaults write) — curated
+gitignore_global       # Global .gitignore (goes to ~/.gitignore_global)
 claude-code/
-  settings.json        # Settings de time do Claude Code (hooks de notificação)
-README.md
+  settings.json        # Claude Code settings (notification hooks)
+README.md              # English docs
+README.pt-BR.md        # Portuguese (Brazil) docs
 ```
 
-## Variáveis configuráveis
+## Configuration
 
-Edite o topo do `bootstrap.sh` ou passe como variável de ambiente:
+Edit the top of `bootstrap.sh` or pass these as environment variables:
 
-- `GIT_NAME`, `GIT_EMAIL` — identidade do git (vazio = reaproveita o `git config` atual; no modo interativo pergunta, já pré-preenchido, e valida o e-mail)
-- `ENV_SOURCE` — origem do `.env` (use `skip` para pular esta etapa)
-- `ENV_DEST` — destino do `.env`
-- `NONINTERACTIVE=1` — pula o menu e usa os toggles abaixo
-- `DO_BREW`, `DO_VSCODE`, `DO_GIT_SSH`, `DO_SIGNING`, `DO_OHMYZSH`, `DO_ZSH`, `DO_CLAUDE`, `DO_DOCKER`, `DO_TAILSCALE`, `DO_ENV` — `true`/`false` (padrão `true`)
-- `DO_MACOS` — `true`/`false` (padrão **`false`**, porque altera o sistema)
-- `BREWFILE` — caminho do Brewfile (padrão: ao lado do script)
+- `GIT_NAME`, `GIT_EMAIL` — your git identity (empty = reuse the current `git config`; in interactive mode it asks, prefilled, and validates the email)
+- `ENV_SOURCE` — where to copy the `.env` from (use `skip` to skip this step)
+- `ENV_DEST` — where to copy the `.env` to
+- `NONINTERACTIVE=1` — skips the menu and uses the toggles below
+- `DO_BREW`, `DO_VSCODE`, `DO_GIT_SSH`, `DO_SIGNING`, `DO_OHMYZSH`, `DO_ZSH`, `DO_CLAUDE`, `DO_DOCKER`, `DO_TAILSCALE`, `DO_ENV` — `true`/`false` (default `true`)
+- `DO_MACOS` — `true`/`false` (default **`false`**, since it changes system settings)
+- `BREWFILE` — path to the Brewfile (default: next to the script)
 
-## CLIs modernas incluídas
+## Modern CLIs included
 
-Além do essencial (git, gh, go, node, pnpm, jq, tree, wget), o `Brewfile` traz qualidade de vida no terminal:
+Beyond the essentials (git, gh, go, node, pnpm, jq, tree, wget), the `Brewfile` adds some terminal quality of life:
 
-- **ripgrep** (`rg`) — busca em conteúdo, turbo do grep
-- **fd** — busca de arquivos, alternativa ao find
-- **bat** — `cat` com syntax highlight
-- **fzf** — fuzzy finder (Ctrl-R no histórico, Ctrl-T em arquivos)
-- **zoxide** (`z`) — `cd` inteligente
-- **lazygit** (`lg`) — TUI pro git
-- **rtk** — proxy de CLI que reduz os tokens gastos por agentes de IA (ative no Claude Code com `rtk init -g`)
-- **herdr** — multiplexador de agentes no terminal: mantém as sessões do Claude Code/Codex vivas, com sessões e worktrees por tarefa
-- **gum** — menus/prompts bonitos (usado pelo próprio bootstrap)
+- **ripgrep** (`rg`) — content search, grep on steroids
+- **fd** — file search, a friendlier find
+- **bat** — `cat` with syntax highlighting
+- **fzf** — fuzzy finder (Ctrl-R for history, Ctrl-T for files)
+- **zoxide** (`z`) — smarter `cd`
+- **lazygit** (`lg`) — git TUI
+- **rtk** — CLI proxy that cuts the tokens AI agents spend (enable it in Claude Code with `rtk init -g`)
+- **herdr** — terminal agent multiplexer: keeps Claude Code/Codex sessions alive, with per-task sessions and worktrees
+- **gum** — nice menus and prompts (used by the bootstrap itself)
 
-## Preferências do macOS (`macos.sh`)
+## macOS preferences (`macos.sh`)
 
-Conjunto curado: modo escuro, repetição de tecla rápida, Finder (extensões/path bar/lista), screenshots em `~/Screenshots`, Dock auto-hide, relógio com dia/AM-PM, idioma en+pt-BR e fuso `America/Sao_Paulo`. Roda só se você marcar no menu (ou `DO_MACOS=true`), e pede confirmação antes. Pode rodar isolado:
+A curated set: dark mode, fast key repeat, Finder (extensions/path bar/list view), screenshots in `~/Screenshots`, Dock auto-hide, clock with day and AM/PM, en + pt-BR languages, and the `America/Sao_Paulo` time zone. It only runs if you check it in the menu (or set `DO_MACOS=true`), and it asks for confirmation first. You can also run it on its own:
 
 ```bash
 bash macos.sh
 ```
 
-## Notas
+> The language and time zone are set for Brazil. Edit `macos.sh` to match your own.
 
-- **Docker e Tailscale**: os casks linkam binários em `/usr/local/bin`, o que pede **senha de admin (sudo)**. Por isso rode o `bootstrap.sh`/`brew bundle` num terminal interativo, onde dá pra digitar a senha.
-- **Tailscale**: na primeira instalação o macOS pode pedir para aprovar a extensão em *Ajustes → Privacidade e Segurança*.
-- **Claude Code**: o merge preserva o seu `~/.claude/settings.json` existente — só substitui a chave `hooks`.
-- **Assinatura de commits**: usamos **assinatura SSH** (não GPG) — reaproveita a `~/.ssh/id_ed25519`, registra a chave no GitHub também como *signing key* e configura `allowed_signers` pra verificação local. Ative/desative com `DO_SIGNING`. Para desligar pontualmente numa máquina: `git config --global commit.gpgsign false`.
-- **`.env`**: o script só copia de um arquivo que você indicar; ele nunca contém segredos.
+## Notes
 
-## Capturar TODAS as extensões do seu Mac atual
+- **Docker and Tailscale**: the casks link binaries into `/usr/local/bin`, which needs your **admin password (sudo)**. So run `bootstrap.sh`/`brew bundle` in an interactive terminal where you can type it.
+- **Tailscale**: on first install, macOS may ask you to approve the extension under *System Settings → Privacy & Security*.
+- **Claude Code**: the merge keeps your existing `~/.claude/settings.json` and only replaces the `hooks` key.
+- **Commit signing**: we use **SSH signing** (not GPG). It reuses `~/.ssh/id_ed25519`, registers the key on GitHub as a *signing key* too, and sets up `allowed_signers` for local verification. Toggle it with `DO_SIGNING`. To turn it off on a single machine: `git config --global commit.gpgsign false`.
+- **`.env`**: the script only copies from a file you point it to; the repo never contains secrets.
+
+## Capture ALL extensions from your current Mac
 
 ```bash
 code --list-extensions | sed 's/^/vscode "/; s/$/"/'
 ```
 
-Cada linha já sai no formato certo (`vscode "publisher.extensão"`) pra colar no `Brewfile`.
+Each line comes out in the right format (`vscode "publisher.extension"`), ready to paste into the `Brewfile`.
