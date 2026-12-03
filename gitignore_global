@@ -1,0 +1,31 @@
+# gitignore global — aplicado a TODOS os repositórios.
+# O bootstrap.sh copia este arquivo para ~/.gitignore_global e roda:
+#   git config --global core.excludesfile ~/.gitignore_global
+#
+# Mantém só "lixo universal" (SO, editor, segredos comuns). Coisas específicas
+# de linguagem/projeto devem ir no .gitignore do próprio repo.
+
+# ---- macOS ----
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+Icon
+
+# ---- Editores / IDEs ----
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ---- Logs e temporários ----
+*.log
+*.tmp
+.cache/
+
+# ---- Segredos (rede de segurança — prefira o .gitignore do projeto) ----
+.env.local
+.env.*.local
+*.pem
+*.key
