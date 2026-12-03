@@ -1,46 +1,47 @@
-# Brewfile — setup de MacBook
-# Uso: brew bundle --file=Brewfile   (o bootstrap.sh já faz isso por você)
-# Nomes de cask verificados em jun/2026 (docker-desktop e tailscale-app são os nomes atuais).
+# Brewfile — MacBook setup
+# Usage: brew bundle --file=Brewfile   (bootstrap.sh already does this for you)
+# Cask names checked in Jun 2026 (docker-desktop and tailscale-app are the current names).
 
 # ---------------------------------------------------------------------------
-# CLI / ferramentas de terminal
+# CLI / terminal tools
 # ---------------------------------------------------------------------------
-brew "git"            # controle de versão
-brew "git-lfs"        # arquivos grandes no git
+brew "git"            # version control
+brew "git-lfs"        # large files in git
 brew "gh"             # GitHub CLI (auth, PRs, etc.)
-brew "go"             # linguagem Go
+brew "go"             # Go language
 brew "node"           # Node.js
-brew "pnpm"           # gerenciador de pacotes JS
-brew "jq"             # processar JSON no terminal
-brew "tree"           # visualizar árvore de diretórios
-brew "wget"           # download via terminal
+brew "pnpm"           # JS package manager
+brew "jq"             # process JSON in the terminal
+brew "tree"           # show directory trees
+brew "wget"           # downloads from the terminal
 
 # ---------------------------------------------------------------------------
-# CLI modernas (qualidade de vida) — usadas pelo bootstrap e no dia a dia
+# Modern CLIs (quality of life) — used by the bootstrap and day to day
 # ---------------------------------------------------------------------------
-brew "gum"            # menus/prompts bonitos no terminal (bootstrap usa)
-brew "ripgrep"        # busca em conteúdo de arquivos (rg) — turbo do grep
-brew "fd"             # busca de arquivos por nome — alternativa ao find
-brew "bat"            # cat com syntax highlight e paginação
-brew "fzf"            # fuzzy finder (Ctrl-R no histórico, Ctrl-T em arquivos)
-brew "zoxide"         # cd inteligente (comando 'z' aprende seus diretórios)
-brew "lazygit"        # TUI pro git (commits, branches, stash visualmente)
-brew "rtk"            # proxy de CLI que reduz tokens gastos por agentes de IA (Claude Code)
-brew "herdr"          # multiplexador de agentes no terminal (sessões persistentes do Claude Code/Codex)
+brew "gum"            # nice terminal menus/prompts (used by the bootstrap)
+brew "ripgrep"        # search file contents (rg) — grep on steroids
+brew "fd"             # find files by name — a friendlier find
+brew "bat"            # cat with syntax highlighting and paging
+brew "fzf"            # fuzzy finder (Ctrl-R for history, Ctrl-T for files)
+brew "zoxide"         # smart cd ('z' learns your directories)
+brew "lazygit"        # git TUI (commits, branches, stash, visually)
+brew "rtk"            # CLI proxy that cuts the tokens AI agents spend (Claude Code)
+brew "herdr"          # terminal agent multiplexer (persistent Claude Code/Codex sessions)
 
 # ---------------------------------------------------------------------------
 # Apps (casks)
 # ---------------------------------------------------------------------------
 cask "visual-studio-code"   # editor
 cask "claude"               # Claude desktop
-cask "claude-code"          # Claude Code CLI (binário: claude)
-cask "tailscale-app"        # VPN mesh (CLI em /usr/local/bin/tailscale)
-cask "dbeaver-community"    # cliente de banco (Postgres)
+cask "claude-code"          # Claude Code CLI (binary: claude)
+cask "tailscale-app"        # mesh VPN (CLI at /usr/local/bin/tailscale)
+cask "dbeaver-community"    # database client (Postgres)
 cask "docker-desktop"       # containers
-cask "postman"              # cliente de APIs (requests, collections, ambientes)
+cask "postman"              # API client (requests, collections, environments)
+cask "slack"                # team chat
 
 # ---------------------------------------------------------------------------
-# Extensões do VS Code
+# VS Code extensions
 # ---------------------------------------------------------------------------
 vscode "golang.go"
 vscode "anthropic.claude-code"
@@ -50,5 +51,3 @@ vscode "ms-azuretools.vscode-containers"
 vscode "ms-vscode-remote.remote-containers"
 vscode "ms-ossdata.vscode-pgsql"
 vscode "redhat.vscode-yaml"
-# Team communication and collaboration software
-cask "slack"

@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "osascript -e 'display notification \"Claude Code terminou a tarefa.\" with title \"Claude Code\" sound name \"Glass\"'"
+            "command": "osascript -e 'display notification \"Claude Code finished the task.\" with title \"Claude Code\" sound name \"Glass\"'"
           }
         ]
       }
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "osascript -e 'display notification \"Claude Code precisa da sua atenção.\" with title \"Claude Code\" sound name \"Ping\"'"
+            "command": "osascript -e 'display notification \"Claude Code needs your attention.\" with title \"Claude Code\" sound name \"Ping\"'"
           }
         ]
       }

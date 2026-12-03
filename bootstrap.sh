@@ -1,49 +1,49 @@
 #!/usr/bin/env bash
 #
-# bootstrap.sh — setup de 1 comando para um MacBook novo
+# bootstrap.sh — one-command setup for a new MacBook
 # ----------------------------------------------------------
-# Instala Homebrew + tudo do Brewfile, configura git/SSH/GitHub, ajusta o zsh,
-# aplica preferências do macOS, sobe Docker e Tailscale, configura o Claude Code
-# e copia o .env. Valida tudo no fim.
+# Installs Homebrew + everything in the Brewfile, sets up git/SSH/GitHub, tunes zsh,
+# applies macOS preferences, starts Docker and Tailscale, configures Claude Code,
+# and copies your .env. Verifies everything at the end.
 #
-# Uso (interativo — abre um menu pra escolher as etapas):
+# Usage (interactive — opens a menu to pick the steps):
 #   ./bootstrap.sh
 #
-# Uso (sem perguntas — ótimo pra CI ou re-rodar):
-#   NONINTERACTIVE=1 GIT_NAME="Seu Nome" GIT_EMAIL="voce@exemplo.com" ENV_SOURCE=skip ./bootstrap.sh
+# Usage (no questions — great for CI or re-runs):
+#   NONINTERACTIVE=1 GIT_NAME="Your Name" GIT_EMAIL="you@example.com" ENV_SOURCE=skip ./bootstrap.sh
 #
-# Tudo é idempotente: pode rodar de novo sem medo.
+# Everything is idempotent: safe to run again.
 set -euo pipefail
 
 # ===========================================================================
-# CONFIG — ajuste aqui ou passe como variável de ambiente
+# CONFIG — edit here or pass as environment variables
 # ===========================================================================
-GIT_NAME="${GIT_NAME:-}"                       # nome no git (vazio = usa o atual ou pergunta)
-GIT_EMAIL="${GIT_EMAIL:-}"                     # e-mail no git (vazio = usa o atual ou pergunta)
+GIT_NAME="${GIT_NAME:-}"                       # git name (empty = use current or ask)
+GIT_EMAIL="${GIT_EMAIL:-}"                     # git email (empty = use current or ask)
 
-# De onde copiar o .env e para onde. Vazio = pergunta; "skip" = pula a etapa.
-ENV_SOURCE="${ENV_SOURCE:-}"                    # ex: ~/secrets/api.env
-ENV_DEST="${ENV_DEST:-}"                        # ex: ~/code/api/.env
+# Where to copy the .env from and to. Empty = ask; "skip" = skip the step.
+ENV_SOURCE="${ENV_SOURCE:-}"                    # e.g. ~/secrets/api.env
+ENV_DEST="${ENV_DEST:-}"                        # e.g. ~/code/api/.env
 
-# Liga/desliga etapas no modo SEM menu (true/false).
-# No modo interativo, o menu do gum decide e estes valores são só o padrão pré-marcado.
+# Turn steps on/off in NO-menu mode (true/false).
+# In interactive mode the gum menu decides, and these values are just the preselected defaults.
 DO_BREW="${DO_BREW:-true}"
 DO_VSCODE="${DO_VSCODE:-true}"
 DO_GIT_SSH="${DO_GIT_SSH:-true}"
-DO_SIGNING="${DO_SIGNING:-true}"                # assinatura SSH de commits (reusa a chave)
+DO_SIGNING="${DO_SIGNING:-true}"                # SSH commit signing (reuses the key)
 DO_OHMYZSH="${DO_OHMYZSH:-true}"
 DO_ZSH="${DO_ZSH:-true}"
 DO_CLAUDE="${DO_CLAUDE:-true}"
 DO_DOCKER="${DO_DOCKER:-true}"
 DO_TAILSCALE="${DO_TAILSCALE:-true}"
 DO_ENV="${DO_ENV:-true}"
-DO_MACOS="${DO_MACOS:-false}"                   # mexe no sistema — desligado por padrão
+DO_MACOS="${DO_MACOS:-false}"                   # changes system settings — off by default
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BREWFILE="${BREWFILE:-$SCRIPT_DIR/Brewfile}"
 
 # ===========================================================================
-# Helpers de log
+# Logging helpers
 # ===========================================================================
 BOLD=$'\033[1m'; GREEN=$'\033[0;32m'; YELLOW=$'\033[0;33m'; RED=$'\033[0;31m'; BLUE=$'\033[0;34m'; NC=$'\033[0m'
 step()  { printf "\n${BLUE}${BOLD}==> %s${NC}\n" "$1"; }
@@ -52,122 +52,122 @@ warn()  { printf "${YELLOW}  ! %s${NC}\n" "$1"; }
 err()   { printf "${RED}  ✗ %s${NC}\n" "$1"; }
 have()  { command -v "$1" >/dev/null 2>&1; }
 
-# Flags de linha de comando
+# Command-line flags
 AUTO=false
 for arg in "$@"; do
   case "$arg" in
     --auto|-y|--yes) AUTO=true ;;
-    --help|-h) echo "Uso: ./bootstrap.sh [--auto]  (--auto = instala tudo sem menu/perguntas)"; exit 0 ;;
+    --help|-h) echo "Usage: ./bootstrap.sh [--auto]  (--auto = install everything, no menu/questions)"; exit 0 ;;
   esac
 done
 
-# Modo interativo? (tem terminal, não foi forçado NONINTERACTIVE e não é --auto)
+# Interactive mode? (has a terminal, NONINTERACTIVE not forced, and not --auto)
 INTERACTIVE=true
 if [[ ! -t 0 || "${NONINTERACTIVE:-}" == "1" || "$AUTO" == true ]]; then INTERACTIVE=false; fi
-# Sem terminal/sem perguntas: se não definiram a origem do .env, pula a etapa
+# No terminal / no questions: if no .env source was given, skip the step
 if [[ "$INTERACTIVE" == false && -z "$ENV_SOURCE" ]]; then ENV_SOURCE="skip"; fi
 
-# Resultado da verificação final
+# Final verification results
 declare -a CHECKS=()
-check() { # check "nome" comando de versão...
+check() { # check "name" version command...
   local name="$1"; shift
   if "$@" >/dev/null 2>&1; then
     CHECKS+=("ok|$name|$("$@" 2>&1 | head -n1)")
   else
-    CHECKS+=("fail|$name|não encontrado")
+    CHECKS+=("fail|$name|not found")
   fi
 }
 
 # ===========================================================================
-# 0. Pré-checagens
+# 0. Pre-checks
 # ===========================================================================
-step "Pré-checagens"
+step "Pre-checks"
 if [[ "$(uname -s)" != "Darwin" ]]; then
-  err "Este script é só para macOS."; exit 1
+  err "This script is for macOS only."; exit 1
 fi
 
 ARCH="$(uname -m)"
 if [[ "$ARCH" == "arm64" ]]; then BREW_PREFIX="/opt/homebrew"; else BREW_PREFIX="/usr/local"; fi
-ok "macOS $(sw_vers -productVersion) ($ARCH) — Homebrew em $BREW_PREFIX"
+ok "macOS $(sw_vers -productVersion) ($ARCH) — Homebrew at $BREW_PREFIX"
 
 if ! xcode-select -p >/dev/null 2>&1; then
-  warn "Command Line Tools não instalado. Abrindo instalador da Apple..."
+  warn "Command Line Tools not installed. Opening Apple's installer..."
   xcode-select --install || true
-  warn "Conclua a instalação na janela que abriu e rode o script de novo."
+  warn "Finish the install in the window that opened, then run the script again."
   exit 1
 fi
-ok "Xcode Command Line Tools presente"
+ok "Xcode Command Line Tools present"
 
 # ===========================================================================
-# 1. Homebrew (+ gum, pro menu interativo)
+# 1. Homebrew (+ gum, for the interactive menu)
 # ===========================================================================
 step "Homebrew"
 if ! have brew; then
-  warn "Instalando Homebrew..."
+  warn "Installing Homebrew..."
   NONINTERACTIVE=1 /bin/bash -c \
     "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 fi
 eval "$("$BREW_PREFIX/bin/brew" shellenv)"
 ok "brew $(brew --version | head -n1 | awk '{print $2}')"
 
-# gum é o que desenha o menu. Só precisamos dele cedo no modo interativo.
+# gum draws the menu. We only need it early in interactive mode.
 if [[ "$INTERACTIVE" == true ]] && ! have gum; then
-  warn "Instalando gum (menu interativo)..."
-  brew install gum >/dev/null 2>&1 || warn "Não consegui instalar o gum — seguindo sem menu."
+  warn "Installing gum (interactive menu)..."
+  brew install gum >/dev/null 2>&1 || warn "Couldn't install gum — continuing without the menu."
 fi
 
 # ===========================================================================
-# Definição das etapas (funções)
+# Step definitions (functions)
 # ===========================================================================
 step_brew() {
-  step "Instalando pacotes do Brewfile"
-  [[ -f "$BREWFILE" ]] || { err "Brewfile não encontrado em $BREWFILE"; return; }
+  step "Installing Brewfile packages"
+  [[ -f "$BREWFILE" ]] || { err "Brewfile not found at $BREWFILE"; return; }
   brew update
   if brew bundle --file="$BREWFILE"; then
-    ok "Brewfile aplicado"
+    ok "Brewfile applied"
   else
-    warn "Alguns itens falharam — veja os avisos acima (o passo de extensões garante o VS Code)."
+    warn "Some items failed — see the warnings above (the extensions step takes care of VS Code)."
   fi
 }
 
 step_vscode() {
-  step "VS Code (atalho 'code' + extensões)"
+  step "VS Code ('code' shortcut + extensions)"
 
   local VSCODE_BIN="/Applications/Visual Studio Code.app/Contents/Resources/app/bin"
   local code_src="$VSCODE_BIN/code"
 
-  # Garante o atalho 'code <path>' em qualquer shell (bash e zsh), sem depender
-  # do PATH do ~/.zshrc: cria um symlink em $BREW_PREFIX/bin (já no PATH).
+  # Makes the 'code <path>' shortcut work in any shell (bash and zsh) without
+  # relying on the ~/.zshrc PATH: creates a symlink in $BREW_PREFIX/bin (already on PATH).
   if [[ -x "$code_src" ]]; then
     local code_link="$BREW_PREFIX/bin/code"
     if [[ "$(readlink "$code_link" 2>/dev/null)" == "$code_src" ]]; then
-      ok "atalho 'code' já instalado em $code_link"
+      ok "'code' shortcut already installed at $code_link"
     elif ln -sf "$code_src" "$code_link" 2>/dev/null; then
-      ok "atalho 'code' instalado em $code_link"
+      ok "'code' shortcut installed at $code_link"
     else
-      warn "sem permissão para criar $code_link — usando PATH temporário"
+      warn "no permission to create $code_link — using a temporary PATH"
     fi
     export PATH="$VSCODE_BIN:$PATH"
   fi
 
   if ! have code; then
-    warn "Comando 'code' não encontrado. Abra o VS Code uma vez e rode o script de novo."; return
+    warn "'code' command not found. Open VS Code once and run the script again."; return
   fi
   local installed_exts; installed_exts="$(code --list-extensions 2>/dev/null || true)"
   while IFS= read -r ext; do
     [[ -z "$ext" ]] && continue
     if grep -qix "$ext" <<< "$installed_exts"; then
-      ok "$ext (já instalada)"
+      ok "$ext (already installed)"
     elif code --install-extension "$ext" --force >/dev/null 2>&1; then
       ok "$ext"
     else
-      warn "falhou: $ext"
+      warn "failed: $ext"
     fi
   done < <(grep '^vscode "' "$BREWFILE" | sed -E 's/^vscode "([^"]+)".*/\1/')
 }
 
-# Pergunta um valor ao usuário, pré-preenchido com o padrão (gum se houver, senão read).
-# Uso: ask "Rótulo" "padrão" "placeholder"  → imprime a resposta (ou o padrão, se Enter)
+# Asks the user for a value, prefilled with the default (gum if available, otherwise read).
+# Usage: ask "Label" "default" "placeholder"  → prints the answer (or the default, on Enter)
 ask() {
   local label="$1" default="$2" placeholder="$3" answer
   if have gum; then
@@ -175,7 +175,7 @@ ask() {
   elif [[ -n "$default" ]]; then
     read -r -p "  $label [$default]: " answer
   else
-    read -r -p "  $label (ex: $placeholder): " answer
+    read -r -p "  $label (e.g. $placeholder): " answer
   fi
   printf '%s' "${answer:-$default}"
 }
@@ -183,27 +183,27 @@ ask() {
 is_email() { [[ "$1" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]]; }
 
 step_git() {
-  step "Git, SSH, GitHub e gitignore global"
+  step "Git, SSH, GitHub and global gitignore"
 
-  # --- git config (nome/email) ---
-  # Ordem: variável de ambiente > o que já está no git > pergunta (modo interativo).
+  # --- git config (name/email) ---
+  # Order: environment variable > what's already in git > ask (interactive mode).
   local cur_name cur_email
   cur_name="$(git config --global user.name 2>/dev/null || true)"
   cur_email="$(git config --global user.email 2>/dev/null || true)"
   if [[ "$INTERACTIVE" == true ]]; then
-    [[ -z "$GIT_NAME" ]] && GIT_NAME="$(ask "Seu nome para o git" "$cur_name" "Seu Nome")"
+    [[ -z "$GIT_NAME" ]] && GIT_NAME="$(ask "Your git name" "$cur_name" "Your Name")"
     until is_email "$GIT_EMAIL"; do
-      [[ -n "$GIT_EMAIL" ]] && warn "E-mail inválido: $GIT_EMAIL"
-      GIT_EMAIL="$(ask "Seu e-mail para o git" "${GIT_EMAIL:-$cur_email}" "voce@exemplo.com")"
+      [[ -n "$GIT_EMAIL" ]] && warn "Invalid email: $GIT_EMAIL"
+      GIT_EMAIL="$(ask "Your git email" "${GIT_EMAIL:-$cur_email}" "you@example.com")"
     done
   else
     GIT_NAME="${GIT_NAME:-$cur_name}"
     GIT_EMAIL="${GIT_EMAIL:-$cur_email}"
-    [[ -z "$GIT_NAME" ]]  && warn "GIT_NAME não definido — user.name não configurado."
+    [[ -z "$GIT_NAME" ]]  && warn "GIT_NAME not set — user.name not configured."
     if [[ -n "$GIT_EMAIL" ]] && ! is_email "$GIT_EMAIL"; then
-      warn "GIT_EMAIL inválido ($GIT_EMAIL) — user.email não configurado."; GIT_EMAIL=""
+      warn "Invalid GIT_EMAIL ($GIT_EMAIL) — user.email not configured."; GIT_EMAIL=""
     elif [[ -z "$GIT_EMAIL" ]]; then
-      warn "GIT_EMAIL não definido — user.email não configurado."
+      warn "GIT_EMAIL not set — user.email not configured."
     fi
   fi
   [[ -n "$GIT_NAME" ]]  && git config --global user.name  "$GIT_NAME"
@@ -212,17 +212,17 @@ step_git() {
   git config --global pull.rebase true
   git config --global push.autoSetupRemote true
   git config --global fetch.prune true
-  git config --global core.editor "vim"   # editor do git (commit/rebase) — independe de $EDITOR
+  git config --global core.editor "vim"   # git's editor (commit/rebase) — independent of $EDITOR
 
-  # --- gitignore global ---
+  # --- global gitignore ---
   local gi_src="$SCRIPT_DIR/gitignore_global"
   if [[ -f "$gi_src" ]]; then
     cp "$gi_src" "$HOME/.gitignore_global"
     git config --global core.excludesfile "$HOME/.gitignore_global"
-    ok "gitignore global instalado em ~/.gitignore_global"
+    ok "global gitignore installed at ~/.gitignore_global"
   fi
 
-  # --- aliases de git ---
+  # --- git aliases ---
   git config --global alias.st  "status -sb"
   git config --global alias.co  "checkout"
   git config --global alias.br  "branch"
@@ -232,17 +232,17 @@ step_git() {
   git config --global alias.unstage "reset HEAD --"
   ok "git config: $(git config --global user.name) <$(git config --global user.email)> + aliases"
 
-  # --- chave SSH (ed25519) ---
+  # --- SSH key (ed25519) ---
   local SSH_KEY="$HOME/.ssh/id_ed25519"
   if [[ ! -f "$SSH_KEY" ]]; then
     mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
     ssh-keygen -t ed25519 -C "$GIT_EMAIL" -f "$SSH_KEY" -N ""
-    ok "Chave SSH criada"
+    ok "SSH key created"
   else
-    ok "Chave SSH já existe"
+    ok "SSH key already exists"
   fi
 
-  # --- ssh config + agent (Keychain do macOS) ---
+  # --- ssh config + agent (macOS Keychain) ---
   local SSH_CFG="$HOME/.ssh/config"
   if ! grep -q "github.com" "$SSH_CFG" 2>/dev/null; then
     cat >> "$SSH_CFG" <<EOF
@@ -256,87 +256,87 @@ EOF
   eval "$(ssh-agent -s)" >/dev/null 2>&1 || true
   ssh-add --apple-use-keychain "$SSH_KEY" >/dev/null 2>&1 || ssh-add "$SSH_KEY" >/dev/null 2>&1 || true
 
-  # --- GitHub: login + sobe a chave ---
-  # Garante o gh mesmo se o Brewfile falhou ou foi pulado (DO_BREW=false)
+  # --- GitHub: login + upload the key ---
+  # Make sure gh exists even if the Brewfile failed or was skipped (DO_BREW=false)
   if ! have gh; then
-    warn "Instalando gh (GitHub CLI)..."
-    brew install gh >/dev/null 2>&1 || warn "Não consegui instalar o gh — login no GitHub e envio da chave pulados."
+    warn "Installing gh (GitHub CLI)..."
+    brew install gh >/dev/null 2>&1 || warn "Couldn't install gh — skipping GitHub login and key upload."
   fi
   if have gh; then
     if ! gh auth status >/dev/null 2>&1; then
       if [[ "$INTERACTIVE" == true ]]; then
-        warn "Abrindo login do GitHub (siga as instruções)..."
-        gh auth login -p ssh -h github.com || warn "Login não concluído — rode 'gh auth login' depois."
+        warn "Opening GitHub login (follow the instructions)..."
+        gh auth login -p ssh -h github.com || warn "Login not completed — run 'gh auth login' later."
       else
-        warn "GitHub não autenticado — modo automático pula o login. Rode 'gh auth login' depois."
+        warn "GitHub not authenticated — automatic mode skips the login. Run 'gh auth login' later."
       fi
     fi
     if gh auth status >/dev/null 2>&1; then
       if ! gh ssh-key list 2>/dev/null | grep -q "$(awk '{print $2}' "${SSH_KEY}.pub")"; then
         gh ssh-key add "${SSH_KEY}.pub" -t "$(scutil --get ComputerName 2>/dev/null || hostname)" \
-          && ok "Chave SSH enviada ao GitHub" || warn "Não consegui subir a chave automaticamente."
+          && ok "SSH key uploaded to GitHub" || warn "Couldn't upload the key automatically."
       else
-        ok "Chave SSH já cadastrada no GitHub"
+        ok "SSH key already registered on GitHub"
       fi
     fi
   fi
-  pbcopy < "${SSH_KEY}.pub" 2>/dev/null && ok "Chave pública copiada para a área de transferência" || true
+  pbcopy < "${SSH_KEY}.pub" 2>/dev/null && ok "Public key copied to the clipboard" || true
 
-  # --- Assinatura de commits via SSH (reaproveita a chave ed25519 acima) ---
+  # --- SSH commit signing (reuses the ed25519 key above) ---
   if [[ "$DO_SIGNING" == "true" ]]; then
     git config --global gpg.format ssh
     git config --global user.signingkey "${SSH_KEY}.pub"
     git config --global commit.gpgsign true
     git config --global tag.gpgsign true
-    # allowed_signers: permite verificar assinaturas localmente (git log --show-signature)
+    # allowed_signers: lets you verify signatures locally (git log --show-signature)
     local ALLOWED="$HOME/.config/git/allowed_signers"
     mkdir -p "$(dirname "$ALLOWED")"
     local pubkey; pubkey="$(cat "${SSH_KEY}.pub")"
     if [[ -z "$GIT_EMAIL" ]]; then
-      warn "GIT_EMAIL vazio — allowed_signers não atualizado."
+      warn "GIT_EMAIL empty — allowed_signers not updated."
     elif ! grep -qsF "$pubkey" "$ALLOWED" 2>/dev/null; then
       printf '%s %s\n' "$GIT_EMAIL" "$pubkey" >> "$ALLOWED"
     fi
     git config --global gpg.ssh.allowedSignersFile "$ALLOWED"
-    # Registra a mesma chave como "signing key" no GitHub (idempotente: ignora se já existe)
+    # Registers the same key as a "signing key" on GitHub (idempotent: ignored if it exists)
     if have gh && gh auth status >/dev/null 2>&1; then
       gh ssh-key add "${SSH_KEY}.pub" --type signing \
         -t "$(scutil --get ComputerName 2>/dev/null || hostname) (signing)" >/dev/null 2>&1 \
-        && ok "Chave de assinatura registrada no GitHub" \
-        || warn "Chave de assinatura: já existe no GitHub ou não foi possível registrar."
+        && ok "Signing key registered on GitHub" \
+        || warn "Signing key: already on GitHub or couldn't be registered."
     fi
-    ok "Assinatura SSH de commits ativada (commit.gpgsign + tag.gpgsign)"
+    ok "SSH commit signing enabled (commit.gpgsign + tag.gpgsign)"
   fi
 }
 
 step_ohmyzsh() {
   step "Oh My Zsh"
   if [[ -d "$HOME/.oh-my-zsh" ]]; then
-    ok "Oh My Zsh já instalado (pulando)"; return
+    ok "Oh My Zsh already installed (skipping)"; return
   fi
-  # Baixa antes de executar: se o curl falhar, não roda um 'sh -c ""' vazio que "passa".
+  # Download before running: if curl fails, we don't run an empty 'sh -c ""' that "succeeds".
   local installer
   if ! installer="$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"; then
-    warn "Não consegui baixar o instalador do Oh My Zsh — rode o script de novo depois."; return
+    warn "Couldn't download the Oh My Zsh installer — run the script again later."; return
   fi
-  # Não interativo: não troca o shell, não abre o zsh e preserva o ~/.zshrc existente
+  # Non-interactive: doesn't change the shell, doesn't launch zsh, keeps the existing ~/.zshrc
   if RUNZSH=no CHSH=no KEEP_ZSHRC=yes sh -c "$installer" "" --unattended; then
-    ok "Oh My Zsh instalado em ~/.oh-my-zsh"
+    ok "Oh My Zsh installed at ~/.oh-my-zsh"
   else
-    warn "Falha ao instalar o Oh My Zsh — veja os avisos acima."
+    warn "Oh My Zsh install failed — see the warnings above."
   fi
 }
 
 step_zsh() {
-  step "Configurando zsh"
+  step "Configuring zsh"
   local ZSHRC="$HOME/.zshrc"
   touch "$ZSHRC"
 
-  # Oh My Zsh: o macOS (ou o instalador com KEEP_ZSHRC=yes) pode deixar um ~/.zshrc
-  # que não carrega o framework. Checa pelo conteúdo e, se faltar, insere no TOPO,
-  # antes das customizações abaixo (que assim têm precedência sobre os aliases do OMZ).
+  # Oh My Zsh: macOS (or the installer with KEEP_ZSHRC=yes) may leave a ~/.zshrc
+  # that doesn't load the framework. Check the content and, if missing, insert it at the TOP,
+  # before the customizations below (so they take precedence over OMZ's aliases).
   if grep -q "oh-my-zsh.sh" "$ZSHRC"; then
-    ok "Oh My Zsh já carregado no ~/.zshrc"
+    ok "Oh My Zsh already loaded in ~/.zshrc"
   else
     local tmp; tmp="$(mktemp)"
     {
@@ -351,13 +351,13 @@ plugins=(git)
 EOF
       cat "$ZSHRC"
     } > "$tmp"
-    # 'cat >' em vez de 'mv' preserva permissões e symlinks (ex.: dotfiles)
+    # 'cat >' instead of 'mv' keeps permissions and symlinks (e.g. dotfiles)
     cat "$tmp" > "$ZSHRC" && rm -f "$tmp"
-    ok "Oh My Zsh adicionado ao topo do ~/.zshrc"
+    ok "Oh My Zsh added to the top of ~/.zshrc"
   fi
 
   if grep -q ">>> macos-bootstrap >>>" "$ZSHRC"; then
-    ok "zsh (~/.zshrc) já configurado (pulando)"; return
+    ok "zsh (~/.zshrc) already configured (skipping)"; return
   fi
   cat >> "$ZSHRC" <<EOF
 
@@ -370,13 +370,13 @@ export PATH="\$GOPATH/bin:\$PATH"
 # pnpm
 export PNPM_HOME="\$HOME/Library/pnpm"
 export PATH="\$PNPM_HOME:\$PATH"
-# VS Code CLI (comando 'code')
+# VS Code CLI ('code' command)
 export PATH="/Applications/Visual Studio Code.app/Contents/Resources/app/bin:\$PATH"
-# zoxide (cd inteligente, comando 'z') — ativa se instalado
+# zoxide (smart cd, 'z' command) — enabled if installed
 command -v zoxide >/dev/null 2>&1 && eval "\$(zoxide init zsh)"
-# fzf (Ctrl-R no histórico, Ctrl-T em arquivos) — ativa se instalado
+# fzf (Ctrl-R for history, Ctrl-T for files) — enabled if installed
 command -v fzf >/dev/null 2>&1 && source <(fzf --zsh) 2>/dev/null || true
-# Aliases úteis
+# Handy aliases
 alias ll='ls -lah'
 alias gs='git status'
 alias gp='git pull'
@@ -387,17 +387,17 @@ alias lg='lazygit'
 alias cat='bat --paging=never'
 # <<< macos-bootstrap <<<
 EOF
-  ok "Bloco adicionado ao ~/.zshrc"
+  ok "Block added to ~/.zshrc"
 }
 
 step_claude() {
   step "Claude Code (settings/hooks)"
   local src="$SCRIPT_DIR/claude-code/settings.json"
-  [[ -f "$src" ]] || { warn "claude-code/settings.json não encontrado"; return; }
+  [[ -f "$src" ]] || { warn "claude-code/settings.json not found"; return; }
   mkdir -p "$HOME/.claude"
   local dst="$HOME/.claude/settings.json"
   if [[ -f "$dst" ]]; then
-    # Mescla SÓ os hooks, preservando o resto do seu settings.json
+    # Merge ONLY the hooks, keeping the rest of your settings.json
     local tmp; tmp="$(mktemp)"
     if python3 - "$dst" "$src" "$tmp" <<'PY'
 import json, sys
@@ -407,11 +407,11 @@ with open(src) as f: incoming = json.load(f)
 existing["hooks"] = incoming.get("hooks", existing.get("hooks", {}))
 with open(out, "w") as f: json.dump(existing, f, indent=2, ensure_ascii=False)
 PY
-    then mv "$tmp" "$dst"; ok "Hooks mesclados no ~/.claude/settings.json existente"
-    else rm -f "$tmp"; warn "Não consegui mesclar — settings.json mantido como estava"
+    then mv "$tmp" "$dst"; ok "Hooks merged into the existing ~/.claude/settings.json"
+    else rm -f "$tmp"; warn "Couldn't merge — settings.json left as it was"
     fi
   else
-    cp "$src" "$dst" && ok "settings.json copiado para ~/.claude/"
+    cp "$src" "$dst" && ok "settings.json copied to ~/.claude/"
   fi
 }
 
@@ -419,11 +419,11 @@ step_docker() {
   step "Docker Desktop"
   if [[ -d "/Applications/Docker.app" ]]; then
     open -a Docker || true
-    warn "Aguardando o daemon do Docker subir (até 90s)..."
+    warn "Waiting for the Docker daemon to start (up to 90s)..."
     for _ in $(seq 1 45); do docker info >/dev/null 2>&1 && break; sleep 2; done
-    if docker info >/dev/null 2>&1; then ok "Docker rodando"; else warn "Docker ainda iniciando — verifique a app."; fi
+    if docker info >/dev/null 2>&1; then ok "Docker running"; else warn "Docker still starting — check the app."; fi
   else
-    warn "Docker.app não encontrado (o brew bundle pode ter falhado)."
+    warn "Docker.app not found (brew bundle may have failed)."
   fi
 }
 
@@ -438,71 +438,71 @@ step_tailscale() {
   [[ -d "/Applications/Tailscale.app" ]] && open -a Tailscale || true
   if [[ -n "$TS_BIN" ]]; then
     if "$TS_BIN" status >/dev/null 2>&1; then
-      ok "Tailscale já conectado"
+      ok "Tailscale already connected"
     elif [[ "$INTERACTIVE" == true ]]; then
-      warn "Conectando à VPN (pode abrir o navegador para login)..."
-      "$TS_BIN" up || warn "Faça login na janela do Tailscale e rode 'tailscale up' se precisar."
+      warn "Connecting to the VPN (may open the browser to log in)..."
+      "$TS_BIN" up || warn "Log in from the Tailscale window and run 'tailscale up' if needed."
     else
-      warn "Tailscale instalado — abra a app e faça login (modo automático não conecta sozinho)."
+      warn "Tailscale installed — open the app and log in (automatic mode doesn't connect on its own)."
     fi
   else
-    warn "CLI do Tailscale não encontrado — abra a app e faça login manualmente."
+    warn "Tailscale CLI not found — open the app and log in manually."
   fi
 }
 
 step_macos() {
-  step "Preferências do macOS"
+  step "macOS preferences"
   local script="$SCRIPT_DIR/macos.sh"
-  [[ -f "$script" ]] || { warn "macos.sh não encontrado"; return; }
+  [[ -f "$script" ]] || { warn "macos.sh not found"; return; }
   if [[ "$INTERACTIVE" == true ]] && have gum; then
-    gum confirm "Isto altera preferências do sistema (Finder, Dock, teclado, fuso...). Continuar?" \
-      || { warn "Preferências do macOS puladas"; return; }
+    gum confirm "This changes system preferences (Finder, Dock, keyboard, time zone...). Continue?" \
+      || { warn "macOS preferences skipped"; return; }
   fi
-  if bash "$script"; then ok "Preferências do macOS aplicadas"; else warn "Algumas preferências falharam"; fi
+  if bash "$script"; then ok "macOS preferences applied"; else warn "Some preferences failed"; fi
 }
 
 step_env() {
-  step "Arquivo .env"
-  if [[ "$ENV_SOURCE" == "skip" ]]; then warn "Cópia do .env pulada (ENV_SOURCE=skip)."; return; fi
+  step ".env file"
+  if [[ "$ENV_SOURCE" == "skip" ]]; then warn ".env copy skipped (ENV_SOURCE=skip)."; return; fi
   if [[ -z "$ENV_SOURCE" ]]; then
-    [[ "$INTERACTIVE" == true ]] || { warn "ENV_SOURCE não definido — pulando .env."; return; }
-    read -r -p "  Caminho de ORIGEM do .env (Enter para pular): " ENV_SOURCE
+    [[ "$INTERACTIVE" == true ]] || { warn "ENV_SOURCE not set — skipping .env."; return; }
+    read -r -p "  .env SOURCE path (Enter to skip): " ENV_SOURCE
   fi
-  [[ -z "$ENV_SOURCE" ]] && { warn "Nenhuma origem informada — pulando."; return; }
+  [[ -z "$ENV_SOURCE" ]] && { warn "No source given — skipping."; return; }
   ENV_SOURCE="${ENV_SOURCE/#\~/$HOME}"
   if [[ -z "$ENV_DEST" ]]; then
-    [[ "$INTERACTIVE" == true ]] || { warn "ENV_DEST não definido — pulando .env."; return; }
-    read -r -p "  Caminho de DESTINO (ex: ~/code/api/.env): " ENV_DEST
+    [[ "$INTERACTIVE" == true ]] || { warn "ENV_DEST not set — skipping .env."; return; }
+    read -r -p "  DESTINATION path (e.g. ~/code/api/.env): " ENV_DEST
   fi
   ENV_DEST="${ENV_DEST/#\~/$HOME}"
   if [[ -f "$ENV_SOURCE" && -n "$ENV_DEST" ]]; then
     mkdir -p "$(dirname "$ENV_DEST")"
-    cp "$ENV_SOURCE" "$ENV_DEST" && ok ".env copiado para $ENV_DEST"
+    cp "$ENV_SOURCE" "$ENV_DEST" && ok ".env copied to $ENV_DEST"
   else
-    warn "Origem inválida ou destino vazio — copie o .env manualmente."
+    warn "Invalid source or empty destination — copy the .env manually."
   fi
 }
 
 # ===========================================================================
-# 2. Seleção de etapas (menu gum no modo interativo; senão, toggles DO_*)
+# 2. Step selection (gum menu in interactive mode; otherwise, DO_* toggles)
 # ===========================================================================
-# Catálogo: chave -> rótulo
+# Catalog: key -> label
 declare -a STEP_KEYS=(brew vscode git ohmyzsh zsh claude docker tailscale macos env)
 label_for() {
   case "$1" in
-    brew)      echo "Pacotes do Brewfile (CLIs + apps)";;
-    vscode)    echo "VS Code (atalho 'code' + extensões)";;
-    git)       echo "Git, SSH, GitHub + gitignore global";;
-    ohmyzsh)   echo "Instalar Oh My Zsh";;
-    zsh)       echo "Configurar zsh (PATH + aliases)";;
+    brew)      echo "Brewfile packages (CLIs + apps)";;
+    vscode)    echo "VS Code ('code' shortcut + extensions)";;
+    git)       echo "Git, SSH, GitHub + global gitignore";;
+    ohmyzsh)   echo "Install Oh My Zsh";;
+    zsh)       echo "Configure zsh (PATH + aliases)";;
     claude)    echo "Claude Code (settings/hooks)";;
-    docker)    echo "Iniciar Docker Desktop";;
+    docker)    echo "Start Docker Desktop";;
     tailscale) echo "Tailscale (VPN)";;
-    macos)     echo "Preferências do macOS (altera o sistema)";;
-    env)       echo "Copiar .env do projeto";;
+    macos)     echo "macOS preferences (changes the system)";;
+    env)       echo "Copy the project's .env";;
   esac
 }
-default_on() { # 1 = pré-marcado no menu / roda no modo não-interativo
+default_on() { # 1 = preselected in the menu / runs in non-interactive mode
   case "$1" in
     brew)      [[ "$DO_BREW" == true ]];;
     vscode)    [[ "$DO_VSCODE" == true ]];;
@@ -519,16 +519,16 @@ default_on() { # 1 = pré-marcado no menu / roda no modo não-interativo
 
 declare -a RUN=()
 if [[ "$INTERACTIVE" == true ]] && have gum; then
-  # Monta lista de rótulos e os pré-selecionados
+  # Build the label list and the preselected ones
   declare -a LABELS=() PRE=()
   for k in "${STEP_KEYS[@]}"; do
     LABELS+=("$(label_for "$k")")
     default_on "$k" && PRE+=("$(label_for "$k")")
   done
   preselected="$(IFS=,; echo "${PRE[*]}")"
-  step "Escolha o que instalar/configurar"
+  step "Choose what to install/configure"
   SELECTION="$(gum choose --no-limit --height 12 --selected "$preselected" "${LABELS[@]}" || true)"
-  # Mapeia rótulos escolhidos de volta pras chaves
+  # Map the chosen labels back to keys
   while IFS= read -r sel; do
     [[ -z "$sel" ]] && continue
     for k in "${STEP_KEYS[@]}"; do
@@ -540,7 +540,7 @@ else
 fi
 
 # ===========================================================================
-# 3. Executa as etapas selecionadas (na ordem do catálogo)
+# 3. Run the selected steps (in catalog order)
 # ===========================================================================
 in_run() { local x; for x in "${RUN[@]:-}"; do [[ "$x" == "$1" ]] && return 0; done; return 1; }
 for k in "${STEP_KEYS[@]}"; do
@@ -560,9 +560,9 @@ for k in "${STEP_KEYS[@]}"; do
 done
 
 # ===========================================================================
-# 4. Verificação final
+# 4. Final verification
 # ===========================================================================
-step "Verificação final"
+step "Final verification"
 check "git"        git --version
 check "gh"         gh --version
 check "go"         go version
@@ -579,15 +579,15 @@ check "herdr"      herdr --version
 check "docker"     docker --version
 check "claude"     claude --version
 have tailscale && check "tailscale" tailscale --version
-[[ -d "$HOME/.oh-my-zsh" ]] && CHECKS+=("ok|Oh My Zsh|instalado") || CHECKS+=("fail|Oh My Zsh|ausente")
-[[ -d "/Applications/Visual Studio Code.app" ]] && CHECKS+=("ok|VS Code|instalado") || CHECKS+=("fail|VS Code|ausente")
-have code && CHECKS+=("ok|code (atalho)|$(command -v code)") || CHECKS+=("fail|code (atalho)|ausente")
-[[ -d "/Applications/DBeaver.app" ]] && CHECKS+=("ok|DBeaver|instalado") || CHECKS+=("fail|DBeaver|ausente")
-[[ -d "/Applications/Claude.app" ]] && CHECKS+=("ok|Claude app|instalado") || CHECKS+=("fail|Claude app|ausente")
-[[ -d "/Applications/Postman.app" ]] && CHECKS+=("ok|Postman|instalado") || CHECKS+=("fail|Postman|ausente")
+[[ -d "$HOME/.oh-my-zsh" ]] && CHECKS+=("ok|Oh My Zsh|installed") || CHECKS+=("fail|Oh My Zsh|missing")
+[[ -d "/Applications/Visual Studio Code.app" ]] && CHECKS+=("ok|VS Code|installed") || CHECKS+=("fail|VS Code|missing")
+have code && CHECKS+=("ok|code (shortcut)|$(command -v code)") || CHECKS+=("fail|code (shortcut)|missing")
+[[ -d "/Applications/DBeaver.app" ]] && CHECKS+=("ok|DBeaver|installed") || CHECKS+=("fail|DBeaver|missing")
+[[ -d "/Applications/Claude.app" ]] && CHECKS+=("ok|Claude app|installed") || CHECKS+=("fail|Claude app|missing")
+[[ -d "/Applications/Postman.app" ]] && CHECKS+=("ok|Postman|installed") || CHECKS+=("fail|Postman|missing")
 
-printf "\n  %-14s %s\n" "FERRAMENTA" "STATUS"
-printf "  %-14s %s\n" "----------" "------"
+printf "\n  %-14s %s\n" "TOOL" "STATUS"
+printf "  %-14s %s\n" "----" "------"
 fail_count=0
 for line in "${CHECKS[@]}"; do
   IFS='|' read -r status name detail <<< "$line"
@@ -601,7 +601,7 @@ done
 
 echo
 if [[ "$fail_count" -eq 0 ]]; then
-  ok "Tudo pronto! 🎉  Abra um novo terminal para carregar o zsh atualizado."
+  ok "All set! 🎉  Open a new terminal to load the updated zsh."
 else
-  warn "$fail_count item(ns) com problema. Rode o script de novo ou veja os avisos acima."
+  warn "$fail_count item(s) with problems. Run the script again or check the warnings above."
 fi
